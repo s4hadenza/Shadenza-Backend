@@ -133,14 +133,138 @@ export function buildPasswordResetTemplate({
   return { subject, text, html };
 }
 
+function parseSenderAddress(rawFrom, fallbackEmail = '') {
+  const value = String(rawFrom || '').trim();
+  const match = /^(.*?)<([^>]+)>$/.exec(value);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^"|"$/g, '') || 'SHADENZA',
+      email: match[2].trim(),
+    };
+  }
+  if (value.includes('@')) {
+    return { name: 'SHADENZA', email: value };
+  }
+  return { name: 'SHADENZA', email: fallbackEmail || 'no-reply@shadenza.example.com' };
+}
+
 /**
- * Factory for the SMTP email service, supporting dependency injection in tests.
+ * Factory for transactional email service (HTTPS webhook, Brevo API, or SMTP fallback).
  */
 export function createEmailService({
   transporterFactory = createMailTransporter,
   getEnvConfig = getEnv,
   loggerInstance = logger,
+  fetchImpl = globalThis.fetch,
 } = {}) {
+  async function sendViaWebhook({ url, secret, to, subject, text, html, env }) {
+    if (typeof fetchImpl !== 'function') {
+      throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Email delivery service is unavailable');
+    }
+
+    try {
+      const res = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(secret ? { secret } : {}),
+          to,
+          subject,
+          text,
+          html,
+          from: getMailFromAddress(env),
+        }),
+        redirect: 'follow',
+        signal: AbortSignal.timeout(15000),
+      });
+
+      const bodyText = await res.text().catch(() => '');
+      let parsed = null;
+      try {
+        parsed = bodyText ? JSON.parse(bodyText) : null;
+      } catch {
+        parsed = null;
+      }
+
+      if (!res.ok || (parsed && parsed.success === false)) {
+        loggerInstance.error('Email webhook delivery failed', {
+          subject,
+          status: res.status,
+        });
+        throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Failed to deliver email');
+      }
+
+      loggerInstance.info('Transactional email sent via webhook', {
+        subject,
+        messageId: parsed?.messageId || null,
+      });
+
+      return {
+        sent: true,
+        messageId: parsed?.messageId || null,
+      };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      loggerInstance.error('Email webhook request error', {
+        subject,
+        code: err?.code || err?.name || null,
+      });
+      throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Failed to deliver email');
+    }
+  }
+
+  async function sendViaBrevo({ apiKey, to, subject, text, html, env }) {
+    if (typeof fetchImpl !== 'function') {
+      throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Email delivery service is unavailable');
+    }
+
+    const sender = parseSenderAddress(getMailFromAddress(env), env?.SMTP_USER);
+    try {
+      const res = await fetchImpl('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          'api-key': apiKey,
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: to }],
+          subject,
+          textContent: text,
+          htmlContent: html,
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        loggerInstance.error('Brevo email delivery failed', {
+          subject,
+          status: res.status,
+        });
+        throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Failed to deliver email');
+      }
+
+      loggerInstance.info('Transactional email sent via Brevo', {
+        subject,
+        messageId: data?.messageId || null,
+      });
+
+      return {
+        sent: true,
+        messageId: data?.messageId || null,
+      };
+    } catch (err) {
+      if (err instanceof ApiError) throw err;
+      loggerInstance.error('Brevo email request error', {
+        subject,
+        code: err?.code || err?.name || null,
+      });
+      throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Failed to deliver email');
+    }
+  }
+
   async function sendEmail({ to, subject, text, html }, envOverride) {
     if (!to || typeof to !== 'string' || !to.trim()) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Recipient email address is required');
@@ -150,6 +274,32 @@ export function createEmailService({
     }
 
     const env = envOverride || getEnvConfig();
+    const from = getMailFromAddress(env);
+    const recipient = to.trim().toLowerCase();
+
+    if (env?.EMAIL_WEBHOOK_URL) {
+      return sendViaWebhook({
+        url: env.EMAIL_WEBHOOK_URL,
+        secret: env.EMAIL_WEBHOOK_SECRET,
+        to: recipient,
+        subject,
+        text,
+        html,
+        env,
+      });
+    }
+
+    if (env?.BREVO_API_KEY) {
+      return sendViaBrevo({
+        apiKey: env.BREVO_API_KEY,
+        to: recipient,
+        subject,
+        text,
+        html,
+        env,
+      });
+    }
+
     const transporter = transporterFactory(env);
     if (!transporter) {
       loggerInstance.warn('SMTP transporter is not configured', { subject });
@@ -158,9 +308,6 @@ export function createEmailService({
         'Email delivery service is not configured'
       );
     }
-
-    const from = getMailFromAddress(env);
-    const recipient = to.trim().toLowerCase();
 
     try {
       const info = await transporter.sendMail({

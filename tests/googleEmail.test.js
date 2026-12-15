@@ -297,3 +297,65 @@ test('email.service: handles missing SMTP config and delivery failures securely'
   assert.equal(serializedLogs.includes(otp), false);
   assert.equal(serializedLogs.includes(testEnv.SMTP_PASS), false);
 });
+
+test('email.service: delivers OTP email via HTTPS webhook and Brevo API without logging secrets', async () => {
+  const spyLogger = createSpyLogger();
+  const otp = generateOtp();
+  const calls = [];
+
+  const webhookService = createEmailService({
+    getEnvConfig: () => ({
+      ...testEnv,
+      EMAIL_WEBHOOK_URL: 'https://script.google.com/macros/s/test/exec',
+      EMAIL_WEBHOOK_SECRET: 'super-secret-webhook-key',
+    }),
+    loggerInstance: spyLogger,
+    transporterFactory: () => null,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ success: true, messageId: 'hook-123' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+
+  const webhookResult = await webhookService.sendVerificationOtpEmail({
+    to: 'Student@Example.com',
+    fullName: 'Aarav',
+    otp,
+  });
+  assert.deepEqual(webhookResult, { sent: true, messageId: 'hook-123' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://script.google.com/macros/s/test/exec');
+
+  const brevoService = createEmailService({
+    getEnvConfig: () => ({
+      ...testEnv,
+      BREVO_API_KEY: 'xkeysib-secret-brevo-key',
+    }),
+    loggerInstance: spyLogger,
+    transporterFactory: () => null,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ messageId: 'brevo-456' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+
+  const brevoResult = await brevoService.sendVerificationOtpEmail({
+    to: 'Student@Example.com',
+    fullName: 'Aarav',
+    otp,
+  });
+  assert.deepEqual(brevoResult, { sent: true, messageId: 'brevo-456' });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url, 'https://api.brevo.com/v3/smtp/email');
+
+  const serializedLogs = JSON.stringify(spyLogger.entries);
+  assert.equal(serializedLogs.includes(otp), false);
+  assert.equal(serializedLogs.includes('super-secret-webhook-key'), false);
+  assert.equal(serializedLogs.includes('xkeysib-secret-brevo-key'), false);
+});
