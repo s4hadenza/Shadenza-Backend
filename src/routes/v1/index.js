@@ -9,6 +9,7 @@ import applicationRoutes from './application.routes.js';
 import adminRoutes from './admin.routes.js';
 import notificationRoutes from './notification.routes.js';
 import reportRoutes from './report.routes.js';
+import contactRoutes from './contact.routes.js';
 
 const router = Router();
 
@@ -38,5 +39,6 @@ router.use('/applications', applicationRoutes);
 router.use('/admin', adminRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/reports', reportRoutes);
+router.use('/contact', contactRoutes);
 
 export default router;

@@ -87,6 +87,7 @@ const rawEnvSchema = z.object({
   EMAIL_WEBHOOK_URL: z.string().trim().optional().default(''),
   EMAIL_WEBHOOK_SECRET: z.string().optional().default(''),
   BREVO_API_KEY: z.string().trim().optional().default(''),
+  CONTACT_RECEIVER_EMAIL: z.string().trim().optional().default('s4hadenza@gmail.com'),
   OTP_EXPIRY_MINUTES: z.coerce.number().int().positive().optional(),
   OTP_EXPIRES_MINUTES: z.coerce.number().int().positive().optional(),
   OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(60),
@@ -114,6 +115,7 @@ const envSchema = rawEnvSchema
     const accessExpiresIn = raw.ACCESS_TOKEN_EXPIRES_IN || raw.JWT_ACCESS_EXPIRES_IN || '15m';
     const refreshExpiresIn = raw.REFRESH_TOKEN_EXPIRES_IN || raw.JWT_REFRESH_EXPIRES_IN || '7d';
     const smtpFrom = raw.SMTP_FROM || raw.EMAIL_FROM || 'SHADENZA <no-reply@shadenza.example.com>';
+    const contactReceiverEmail = raw.CONTACT_RECEIVER_EMAIL?.trim() || 's4hadenza@gmail.com';
     const otpExpiryMinutes = raw.OTP_EXPIRY_MINUTES ?? raw.OTP_EXPIRES_MINUTES ?? 10;
     const resetTokenExpiryMinutes =
       raw.RESET_TOKEN_EXPIRY_MINUTES ?? raw.PASSWORD_RESET_EXPIRES_MINUTES ?? 15;
@@ -133,6 +135,7 @@ const envSchema = rawEnvSchema
       JWT_REFRESH_EXPIRES_IN: refreshExpiresIn,
       SMTP_FROM: smtpFrom,
       EMAIL_FROM: smtpFrom,
+      CONTACT_RECEIVER_EMAIL: contactReceiverEmail,
       OTP_EXPIRY_MINUTES: otpExpiryMinutes,
       OTP_EXPIRES_MINUTES: otpExpiryMinutes,
       RESET_TOKEN_EXPIRY_MINUTES: resetTokenExpiryMinutes,

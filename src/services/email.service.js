@@ -133,6 +133,68 @@ export function buildPasswordResetTemplate({
   return { subject, text, html };
 }
 
+/**
+ * Builds the subject, text, and HTML template for a website contact / collaboration inquiry.
+ */
+export function buildContactInquiryTemplate({
+  fullName,
+  senderEmail,
+  enquiryType = 'General Inquiry',
+  message,
+  organizationName = '',
+  phone = '',
+}) {
+  const safeName = String(fullName || 'Visitor').trim();
+  const safeEmail = String(senderEmail || '').trim();
+  const safeType = String(enquiryType || 'General Inquiry').trim();
+  const safeOrg = String(organizationName || '').trim();
+  const safePhone = String(phone || '').trim();
+  const safeMessage = String(message || '').trim();
+
+  const subject = `[SHADENZA Inquiry] ${safeType} — ${safeName}`;
+
+  const textLines = [
+    'New Contact / Collaboration Inquiry received on SHADENZA:',
+    '',
+    `Name: ${safeName}`,
+    `Email: ${safeEmail}`,
+    `Enquiry Type: ${safeType}`,
+  ];
+  if (safeOrg) textLines.push(`Organization: ${safeOrg}`);
+  if (safePhone) textLines.push(`Phone: ${safePhone}`);
+  textLines.push('', 'Message:', safeMessage);
+  const text = textLines.join('\n');
+
+  const optionalRows = [
+    safeOrg
+      ? `<tr><td style="padding: 6px 8px; font-weight: bold; color: #374151;">Organization</td><td style="padding: 6px 8px;">${escapeHtml(safeOrg)}</td></tr>`
+      : '',
+    safePhone
+      ? `<tr><td style="padding: 6px 8px; font-weight: bold; color: #374151;">Phone</td><td style="padding: 6px 8px;">${escapeHtml(safePhone)}</td></tr>`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('');
+
+  const html = buildLayout({
+    title: subject,
+    greeting: 'New Contact / Collaboration Inquiry',
+    bodyHtml: `
+      <table style="width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px;">
+        <tr><td style="padding: 6px 8px; font-weight: bold; color: #374151;">Name</td><td style="padding: 6px 8px;">${escapeHtml(safeName)}</td></tr>
+        <tr><td style="padding: 6px 8px; font-weight: bold; color: #374151;">Email</td><td style="padding: 6px 8px;">${escapeHtml(safeEmail)}</td></tr>
+        <tr><td style="padding: 6px 8px; font-weight: bold; color: #374151;">Enquiry Type</td><td style="padding: 6px 8px;">${escapeHtml(safeType)}</td></tr>
+        ${optionalRows}
+      </table>
+      <p style="font-weight: bold; margin-bottom: 6px; color: #111827;">Message:</p>
+      <div style="background-color: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; white-space: pre-wrap;">${escapeHtml(safeMessage)}</div>
+    `,
+    footerNote: 'Reply directly to this email to respond to the sender.',
+  });
+
+  return { subject, text, html };
+}
+
 function parseSenderAddress(rawFrom, fallbackEmail = '') {
   const value = String(rawFrom || '').trim();
   const match = /^(.*?)<([^>]+)>$/.exec(value);
@@ -157,7 +219,7 @@ export function createEmailService({
   loggerInstance = logger,
   fetchImpl = globalThis.fetch,
 } = {}) {
-  async function sendViaWebhook({ url, secret, to, subject, text, html, env }) {
+  async function sendViaWebhook({ url, secret, to, subject, text, html, replyTo, env }) {
     if (typeof fetchImpl !== 'function') {
       throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Email delivery service is unavailable');
     }
@@ -169,6 +231,7 @@ export function createEmailService({
         body: JSON.stringify({
           ...(secret ? { secret } : {}),
           to,
+          ...(replyTo ? { replyTo } : {}),
           subject,
           text,
           html,
@@ -213,7 +276,7 @@ export function createEmailService({
     }
   }
 
-  async function sendViaBrevo({ apiKey, to, subject, text, html, env }) {
+  async function sendViaBrevo({ apiKey, to, subject, text, html, replyTo, env }) {
     if (typeof fetchImpl !== 'function') {
       throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, 'Email delivery service is unavailable');
     }
@@ -230,6 +293,7 @@ export function createEmailService({
         body: JSON.stringify({
           sender,
           to: [{ email: to }],
+          ...(replyTo ? { replyTo: { email: replyTo } } : {}),
           subject,
           textContent: text,
           htmlContent: html,
@@ -265,7 +329,7 @@ export function createEmailService({
     }
   }
 
-  async function sendEmail({ to, subject, text, html }, envOverride) {
+  async function sendEmail({ to, subject, text, html, replyTo }, envOverride) {
     if (!to || typeof to !== 'string' || !to.trim()) {
       throw new ApiError(HTTP_STATUS.BAD_REQUEST, 'Recipient email address is required');
     }
@@ -276,12 +340,15 @@ export function createEmailService({
     const env = envOverride || getEnvConfig();
     const from = getMailFromAddress(env);
     const recipient = to.trim().toLowerCase();
+    const safeReplyTo =
+      typeof replyTo === 'string' && replyTo.trim() ? replyTo.trim().toLowerCase() : undefined;
 
     if (env?.EMAIL_WEBHOOK_URL) {
       return sendViaWebhook({
         url: env.EMAIL_WEBHOOK_URL,
         secret: env.EMAIL_WEBHOOK_SECRET,
         to: recipient,
+        replyTo: safeReplyTo,
         subject,
         text,
         html,
@@ -293,6 +360,7 @@ export function createEmailService({
       return sendViaBrevo({
         apiKey: env.BREVO_API_KEY,
         to: recipient,
+        replyTo: safeReplyTo,
         subject,
         text,
         html,
@@ -313,6 +381,7 @@ export function createEmailService({
       const info = await transporter.sendMail({
         from,
         to: recipient,
+        ...(safeReplyTo ? { replyTo: safeReplyTo } : {}),
         subject,
         text,
         html,
@@ -391,11 +460,41 @@ export function createEmailService({
     return sendEmail({ to, ...template }, env);
   }
 
+  async function sendContactInquiryEmail(
+    { fullName, senderEmail, enquiryType, message, organizationName, phone, to },
+    envOverride
+  ) {
+    const env = envOverride || getEnvConfig();
+    const receiver =
+      (typeof to === 'string' && to.trim()) ||
+      env?.CONTACT_RECEIVER_EMAIL?.trim() ||
+      's4hadenza@gmail.com';
+
+    const template = buildContactInquiryTemplate({
+      fullName,
+      senderEmail,
+      enquiryType,
+      message,
+      organizationName,
+      phone,
+    });
+
+    return sendEmail(
+      {
+        to: receiver,
+        replyTo: senderEmail,
+        ...template,
+      },
+      env
+    );
+  }
+
   return {
     sendEmail,
     sendVerificationOtpEmail,
     sendPasswordResetOtpEmail,
     sendPasswordResetEmail,
+    sendContactInquiryEmail,
   };
 }
 
