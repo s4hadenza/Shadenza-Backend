@@ -296,6 +296,15 @@ test('POST /api/v1/auth/login rejects invalid credentials, role injection, unver
 
   const { app } = buildTestApp(store);
 
+  const missingAccount = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: 'notregistered@example.com', password: 'WrongPassword1!' });
+  assert.equal(missingAccount.status, HTTP_STATUS.NOT_FOUND);
+  assert.equal(
+    missingAccount.body.message,
+    'Account not found. Please register your account first.'
+  );
+
   const wrongPw = await request(app)
     .post('/api/v1/auth/login')
     .send({ email: 'pending@example.com', password: 'WrongPassword1!' });

@@ -482,8 +482,16 @@ export function createAuthService({
     const email = normalizeEmail(input.email);
 
     const user = await UserModel.findOne({ email }).select('+passwordHash');
-    const isPasswordValid =
-      user && user.passwordHash ? await passwordVerifier(input.password, user.passwordHash) : false;
+    if (!user) {
+      throw new ApiError(
+        HTTP_STATUS.NOT_FOUND,
+        'Account not found. Please register your account first.'
+      );
+    }
+
+    const isPasswordValid = user.passwordHash
+      ? await passwordVerifier(input.password, user.passwordHash)
+      : false;
 
     if (!isPasswordValid) {
       throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid email or password');
