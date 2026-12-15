@@ -335,3 +335,30 @@ test('auth.middleware: attaches safe active user to req.user without sensitive f
   assert.equal('emailVerificationOtpHash' in req.user, false);
   assert.equal('resetPasswordTokenHash' in req.user, false);
 });
+
+test('auth.middleware: accepts Authorization Bearer token fallback when cookie is absent', async () => {
+  const userId = '507f1f77bcf86cd799439011';
+  const accessToken = generateAccessToken({ sub: userId, role: ROLES.STUDENT }, testEnv);
+  const authenticate = createAuthenticateMiddleware({
+    getEnvConfig: () => testEnv,
+    findUserById: async () => ({
+      _id: userId,
+      fullName: 'Safari Student',
+      email: 'safari@example.com',
+      role: ROLES.STUDENT,
+      accountStatus: ACCOUNT_STATUSES.ACTIVE,
+    }),
+  });
+
+  const req = {
+    cookies: {},
+    headers: { authorization: `Bearer ${accessToken}` },
+  };
+  let nextArg = 'not-called';
+  await authenticate(req, {}, (err) => {
+    nextArg = err;
+  });
+
+  assert.equal(nextArg, undefined);
+  assert.equal(req.user._id, userId);
+});

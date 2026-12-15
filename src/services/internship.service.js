@@ -14,10 +14,22 @@ const TERMINAL_INTERNSHIP_STATUSES = new Set([
 ]);
 
 const ALLOWED_ORG_STATUS_TRANSITIONS = Object.freeze({
-  [INTERNSHIP_STATUS.DRAFT]: [INTERNSHIP_STATUS.PENDING_REVIEW, INTERNSHIP_STATUS.CLOSED],
-  [INTERNSHIP_STATUS.PENDING_REVIEW]: [INTERNSHIP_STATUS.DRAFT, INTERNSHIP_STATUS.CLOSED],
+  [INTERNSHIP_STATUS.DRAFT]: [
+    INTERNSHIP_STATUS.PUBLISHED,
+    INTERNSHIP_STATUS.PENDING_REVIEW,
+    INTERNSHIP_STATUS.CLOSED,
+  ],
+  [INTERNSHIP_STATUS.PENDING_REVIEW]: [
+    INTERNSHIP_STATUS.PUBLISHED,
+    INTERNSHIP_STATUS.DRAFT,
+    INTERNSHIP_STATUS.CLOSED,
+  ],
   [INTERNSHIP_STATUS.PUBLISHED]: [INTERNSHIP_STATUS.PAUSED, INTERNSHIP_STATUS.CLOSED],
-  [INTERNSHIP_STATUS.PAUSED]: [INTERNSHIP_STATUS.CLOSED, INTERNSHIP_STATUS.PENDING_REVIEW],
+  [INTERNSHIP_STATUS.PAUSED]: [
+    INTERNSHIP_STATUS.PUBLISHED,
+    INTERNSHIP_STATUS.CLOSED,
+    INTERNSHIP_STATUS.PENDING_REVIEW,
+  ],
   [INTERNSHIP_STATUS.CLOSED]: [],
   [INTERNSHIP_STATUS.REJECTED]: [],
 });
@@ -118,14 +130,15 @@ export function createInternshipService({
       );
     }
 
-    const requestedStatus = input.status || INTERNSHIP_STATUS.DRAFT;
+    const requestedStatus = input.status || INTERNSHIP_STATUS.PUBLISHED;
     if (
       requestedStatus !== INTERNSHIP_STATUS.DRAFT &&
-      requestedStatus !== INTERNSHIP_STATUS.PENDING_REVIEW
+      requestedStatus !== INTERNSHIP_STATUS.PENDING_REVIEW &&
+      requestedStatus !== INTERNSHIP_STATUS.PUBLISHED
     ) {
       throw new ApiError(
         HTTP_STATUS.BAD_REQUEST,
-        'New internships can only be created as draft or pending_review'
+        'New internships can only be created as draft, pending_review, or published'
       );
     }
 
@@ -248,10 +261,10 @@ export function createInternshipService({
   async function updateOrganizationInternshipStatus(organization, internshipId, nextStatus) {
     const internship = await findOwnedInternship(organization, internshipId);
 
-    if (nextStatus === INTERNSHIP_STATUS.PUBLISHED || nextStatus === INTERNSHIP_STATUS.REJECTED) {
+    if (nextStatus === INTERNSHIP_STATUS.REJECTED) {
       throw new ApiError(
         HTTP_STATUS.FORBIDDEN,
-        'Organizations cannot publish or reject internships'
+        'Organizations cannot mark internships as rejected'
       );
     }
 

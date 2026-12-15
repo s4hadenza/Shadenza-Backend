@@ -10,11 +10,13 @@ import {
 const ORG_CREATABLE_STATUSES = [
   INTERNSHIP_STATUS.DRAFT,
   INTERNSHIP_STATUS.PENDING_REVIEW,
+  INTERNSHIP_STATUS.PUBLISHED,
 ];
 
 const ORG_UPDATABLE_STATUSES = [
   INTERNSHIP_STATUS.DRAFT,
   INTERNSHIP_STATUS.PENDING_REVIEW,
+  INTERNSHIP_STATUS.PUBLISHED,
   INTERNSHIP_STATUS.PAUSED,
   INTERNSHIP_STATUS.CLOSED,
 ];
@@ -143,7 +145,7 @@ export const createInternshipSchema = z.object({
         .optional()
         .default(1),
       applicationDeadline: futureDateSchema,
-      status: z.enum(ORG_CREATABLE_STATUSES).optional().default(INTERNSHIP_STATUS.DRAFT),
+      status: z.enum(ORG_CREATABLE_STATUSES).optional().default(INTERNSHIP_STATUS.PUBLISHED),
     })
     .strict(),
 });

@@ -41,7 +41,12 @@ export function createAuthenticateMiddleware({
 } = {}) {
   return async function authenticate(req, _res, next) {
     try {
-      const token = req.cookies?.[ACCESS_COOKIE_NAME];
+      const authHeader = req.headers?.authorization;
+      const bearerToken =
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7).trim()
+          : '';
+      const token = req.cookies?.[ACCESS_COOKIE_NAME] || bearerToken;
       if (!token || typeof token !== 'string' || !token.trim()) {
         return next(new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Authentication token missing'));
       }

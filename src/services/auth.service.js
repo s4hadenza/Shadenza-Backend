@@ -178,6 +178,8 @@ export function createAuthService({
             [
               {
                 user: createdUser._id,
+                status: STUDENT_APPROVAL_STATUS.APPROVED,
+                approvedAt: now,
               },
             ],
             sessionOpts
@@ -411,20 +413,14 @@ export function createAuthService({
       const studentProfile = await StudentProfileModel.findOne({ user: userId });
       if (enforceStudentApproval) {
         if (!studentProfile) {
-          throw new ApiError(HTTP_STATUS.FORBIDDEN, 'Student account is not approved');
+          throw new ApiError(HTTP_STATUS.FORBIDDEN, 'Student profile not found');
         }
         if (studentProfile.status === STUDENT_APPROVAL_STATUS.REJECTED) {
           throw new ApiError(HTTP_STATUS.FORBIDDEN, 'Your student account has been rejected');
         }
-        if (studentProfile.status !== STUDENT_APPROVAL_STATUS.APPROVED) {
-          throw new ApiError(
-            HTTP_STATUS.FORBIDDEN,
-            'Your student account is pending admin approval'
-          );
-        }
       }
       return {
-        approvalStatus: studentProfile?.status ?? null,
+        approvalStatus: studentProfile?.status ?? STUDENT_APPROVAL_STATUS.APPROVED,
       };
     }
 
@@ -910,6 +906,8 @@ export function createAuthService({
             [
               {
                 user: newUser._id,
+                status: STUDENT_APPROVAL_STATUS.APPROVED,
+                approvedAt: new Date(),
               },
             ],
             sessionOpts

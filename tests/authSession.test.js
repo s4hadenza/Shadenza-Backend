@@ -244,6 +244,18 @@ test('POST /api/v1/auth/login rejects invalid credentials, role injection, unver
   const store = createInMemoryAuthStore();
   const passwordHash = await hashPassword('StrongPass123!');
 
+  const rejectedStudent = store.UserModel.addSeedUser({
+    fullName: 'Rejected Student',
+    email: 'rejected@example.com',
+    passwordHash,
+    role: ROLES.STUDENT,
+    isEmailVerified: true,
+  });
+  store.StudentProfileModel.addSeedProfile({
+    user: rejectedStudent._id,
+    status: STUDENT_APPROVAL_STATUS.REJECTED,
+  });
+
   const pendingStudent = store.UserModel.addSeedUser({
     fullName: 'Pending Student',
     email: 'pending@example.com',
@@ -311,10 +323,16 @@ test('POST /api/v1/auth/login rejects invalid credentials, role injection, unver
     .send({ email: 'blocked@example.com', password: 'StrongPass123!' });
   assert.equal(blocked.status, HTTP_STATUS.FORBIDDEN);
 
+  const rejected = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: 'rejected@example.com', password: 'StrongPass123!' });
+  assert.equal(rejected.status, HTTP_STATUS.FORBIDDEN);
+
   const pending = await request(app)
     .post('/api/v1/auth/login')
     .send({ email: 'pending@example.com', password: 'StrongPass123!' });
-  assert.equal(pending.status, HTTP_STATUS.FORBIDDEN);
+  assert.equal(pending.status, HTTP_STATUS.OK);
+  assert.ok(pending.body.data.accessToken);
 });
 
 test('Organization login allows pending status but blocks blocked orgs; protected org action requires approved org', async () => {

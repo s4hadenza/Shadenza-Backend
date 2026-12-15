@@ -284,7 +284,7 @@ test('internship.validator: validates create, update, status, filters, and rejec
       applicationDeadline: PAST_DATE,
     },
   });
-  expectInvalid(createInternshipSchema, {
+  expectValid(createInternshipSchema, {
     body: {
       title: 'Backend Intern',
       description: 'Build scalable APIs with Node.js and MongoDB.',
@@ -293,6 +293,17 @@ test('internship.validator: validates create, update, status, filters, and rejec
       durationMonths: 3,
       applicationDeadline: FUTURE_DATE,
       status: INTERNSHIP_STATUS.PUBLISHED,
+    },
+  });
+  expectInvalid(createInternshipSchema, {
+    body: {
+      title: 'Backend Intern',
+      description: 'Build scalable APIs with Node.js and MongoDB.',
+      category: 'Engineering',
+      workMode: WORK_MODES.REMOTE,
+      durationMonths: 3,
+      applicationDeadline: FUTURE_DATE,
+      status: INTERNSHIP_STATUS.REJECTED,
     },
   });
   expectInvalid(createInternshipSchema, {

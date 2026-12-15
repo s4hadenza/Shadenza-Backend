@@ -192,7 +192,7 @@ test('POST /api/v1/auth/register/student creates student, hashes password & OTP,
   assert.equal(res.body.data.user.email, 'aarav.sharma@example.com');
   assert.equal(res.body.data.user.role, ROLES.STUDENT);
   assert.equal(res.body.data.user.isEmailVerified, false);
-  assert.equal(res.body.data.approvalStatus, STUDENT_APPROVAL_STATUS.PENDING);
+  assert.equal(res.body.data.approvalStatus, STUDENT_APPROVAL_STATUS.APPROVED);
   assert.equal('passwordHash' in res.body.data.user, false);
   assert.equal('emailVerificationOtpHash' in res.body.data.user, false);
 
@@ -200,7 +200,7 @@ test('POST /api/v1/auth/register/student creates student, hashes password & OTP,
   assert.notEqual(store.users[0].passwordHash, 'Password123');
   assert.equal(store.users[0].emailVerificationOtpHash, hashOtp('482910'));
   assert.equal(store.studentProfiles.length, 1);
-  assert.equal(store.studentProfiles[0].status, STUDENT_APPROVAL_STATUS.PENDING);
+  assert.equal(store.studentProfiles[0].status, STUDENT_APPROVAL_STATUS.APPROVED);
   assert.equal(sentEmails.length, 1);
   assert.equal(sentEmails[0].otp, '482910');
 });
@@ -338,7 +338,7 @@ test('POST /api/v1/auth/verify-email handles incorrect, expired, valid, and reus
   assert.equal(verifyRes.status, HTTP_STATUS.OK);
   assert.equal(verifyRes.body.data.user.isEmailVerified, true);
   assert.equal(store.users[0].emailVerificationOtpHash, null);
-  assert.equal(store.studentProfiles[0].status, STUDENT_APPROVAL_STATUS.PENDING);
+  assert.equal(store.studentProfiles[0].status, STUDENT_APPROVAL_STATUS.APPROVED);
 
   // Reuse prevention
   const reuseRes = await request(app)

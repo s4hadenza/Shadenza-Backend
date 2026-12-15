@@ -109,10 +109,10 @@ export function createApplicationService({
     }
 
     const studentProfile = await StudentProfileModel.findOne({ user: studentUserId });
-    if (!studentProfile || studentProfile.status !== STUDENT_APPROVAL_STATUS.APPROVED) {
+    if (!studentProfile || studentProfile.status === STUDENT_APPROVAL_STATUS.REJECTED) {
       throw new ApiError(
         HTTP_STATUS.FORBIDDEN,
-        'Your student account must be approved by admin before applying'
+        'Your student account is not eligible to apply'
       );
     }
 

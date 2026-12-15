@@ -499,7 +499,7 @@ test('Phase 5 Google Login: token verification, audience, unverified email, link
   assert.equal(blockedRes.statusCode, HTTP_STATUS.FORBIDDEN);
   assert.match(blockedRes.body.message, /blocked/i);
 
-  // 16. Student approval restrictions (new Google student gets created as PENDING and is NOT logged in)
+  // 16. New Google student is auto-approved and logged in immediately without admin wait
   googleTokenMap.set('new-google-student-token', {
     sub: 'google-sub-new-student',
     email: 'new.google.student@example.com',
@@ -512,9 +512,10 @@ test('Phase 5 Google Login: token verification, audience, unverified email, link
   const newStudentRes = await request(app)
     .post('/api/v1/auth/google')
     .send({ idToken: 'new-google-student-token' });
-  assert.equal(newStudentRes.statusCode, HTTP_STATUS.FORBIDDEN);
-  assert.match(newStudentRes.body.message, /pending admin approval/i);
-  assert.equal(newStudentRes.headers['set-cookie'], undefined);
+  assert.equal(newStudentRes.statusCode, HTTP_STATUS.OK);
+  assert.equal(newStudentRes.body.data.approvalStatus, STUDENT_APPROVAL_STATUS.APPROVED);
+  assert.ok(newStudentRes.body.data.accessToken);
+  assert.ok((newStudentRes.headers['set-cookie'] || []).length > 0);
   const createdStudent = store.users.find((u) => u.email === 'new.google.student@example.com');
   assert.ok(createdStudent);
   assert.equal(createdStudent.authProvider, AUTH_PROVIDERS.GOOGLE);

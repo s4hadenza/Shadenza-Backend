@@ -478,20 +478,21 @@ test('Phase 7 Internship Management & Public Browsing: create, ownership, status
     });
   assert.equal(unapprovedRes.statusCode, HTTP_STATUS.FORBIDDEN);
 
-  // 4. Organization cannot publish its own internship on creation
+  // 4. Approved organization can publish its own internship directly on creation
   const selfPublishCreateRes = await request(app)
     .post('/api/v1/internships')
     .set('Cookie', org1Cookie)
     .send({
-      title: 'Backend Developer Intern',
-      description: 'Work on Node.js microservices and APIs.',
+      title: 'Frontend React Intern',
+      description: 'Work on Next.js web applications.',
       category: 'Engineering',
       workMode: WORK_MODES.REMOTE,
       durationMonths: 3,
       applicationDeadline: futureDeadline,
       status: INTERNSHIP_STATUS.PUBLISHED,
     });
-  assert.equal(selfPublishCreateRes.statusCode, HTTP_STATUS.BAD_REQUEST);
+  assert.equal(selfPublishCreateRes.statusCode, HTTP_STATUS.CREATED);
+  assert.equal(selfPublishCreateRes.body.data.internship.status, INTERNSHIP_STATUS.PUBLISHED);
 
   // 1. Organization creates an internship (enters pending_review)
   const createRes = await request(app)
@@ -522,12 +523,27 @@ test('Phase 7 Internship Management & Public Browsing: create, ownership, status
     .send({ title: 'Hijacked Title' });
   assert.equal(crossOrgUpdateRes.statusCode, HTTP_STATUS.FORBIDDEN);
 
-  // 4b. Organization cannot publish via status endpoint
+  // 4b. Approved organization can pause & re-publish via status endpoint, but cannot mark rejected
+  const publishedId = selfPublishCreateRes.body.data.internship.id;
+  const pauseStatusRes = await request(app)
+    .patch(`/api/v1/internships/organization/my/${publishedId}/status`)
+    .set('Cookie', org1Cookie)
+    .send({ status: INTERNSHIP_STATUS.PAUSED });
+  assert.equal(pauseStatusRes.statusCode, HTTP_STATUS.OK);
+  assert.equal(pauseStatusRes.body.data.internship.status, INTERNSHIP_STATUS.PAUSED);
+
   const selfPublishStatusRes = await request(app)
-    .patch(`/api/v1/internships/organization/my/${pendingInternshipId}/status`)
+    .patch(`/api/v1/internships/organization/my/${publishedId}/status`)
     .set('Cookie', org1Cookie)
     .send({ status: INTERNSHIP_STATUS.PUBLISHED });
-  assert.equal(selfPublishStatusRes.statusCode, HTTP_STATUS.BAD_REQUEST);
+  assert.equal(selfPublishStatusRes.statusCode, HTTP_STATUS.OK);
+  assert.equal(selfPublishStatusRes.body.data.internship.status, INTERNSHIP_STATUS.PUBLISHED);
+
+  const selfRejectStatusRes = await request(app)
+    .patch(`/api/v1/internships/organization/my/${pendingInternshipId}/status`)
+    .set('Cookie', org1Cookie)
+    .send({ status: INTERNSHIP_STATUS.REJECTED });
+  assert.equal(selfRejectStatusRes.statusCode, HTTP_STATUS.BAD_REQUEST);
 
   // Seed published and rejected internships for public API tests
   const publishedIntern = await store.InternshipModel.create({
@@ -566,8 +582,10 @@ test('Phase 7 Internship Management & Public Browsing: create, ownership, status
   // 5 & 6. Public API returns only approved & published internships, hides pending & rejected
   const publicListRes = await request(app).get('/api/v1/internships');
   assert.equal(publicListRes.statusCode, HTTP_STATUS.OK);
-  assert.equal(publicListRes.body.data.internships.length, 1);
-  assert.equal(publicListRes.body.data.internships[0].id, publishedIntern._id);
+  assert.equal(publicListRes.body.data.internships.length, 2);
+  const publicIds = publicListRes.body.data.internships.map((item) => item.id);
+  assert.ok(publicIds.includes(publishedIntern._id));
+  assert.ok(publicIds.includes(publishedId));
 
   const publicPendingRes = await request(app).get(`/api/v1/internships/${pendingInternshipId}`);
   assert.equal(publicPendingRes.statusCode, HTTP_STATUS.NOT_FOUND);

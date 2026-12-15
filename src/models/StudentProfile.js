@@ -154,7 +154,7 @@ const studentProfileSchema = new mongoose.Schema(
       type: String,
       enum: Object.values(STUDENT_APPROVAL_STATUS),
       required: true,
-      default: STUDENT_APPROVAL_STATUS.PENDING,
+      default: STUDENT_APPROVAL_STATUS.APPROVED,
     },
     rejectionReason: {
       type: String,

@@ -473,19 +473,19 @@ test('Phase 7.1 Priority 1 & 2: public pagination with blocked org, expired deta
   assert.equal(savedRes.body.data.pagination.total, 1);
   assert.equal(savedRes.body.data.savedInternships[0].internship.id, activeInt1._id);
 
-  // 5. Unapproved student cannot apply
-  const unapprovedStu = store.UserModel.addSeedUser({
-    fullName: 'Pending Stu',
-    email: 'pstu@ex.com',
+  // 5. Rejected student cannot apply
+  const rejectedStu = store.UserModel.addSeedUser({
+    fullName: 'Rejected Stu',
+    email: 'rstu@ex.com',
     role: ROLES.STUDENT,
   });
   store.StudentProfileModel.addSeedProfile({
-    user: unapprovedStu._id,
-    status: STUDENT_APPROVAL_STATUS.PENDING,
+    user: rejectedStu._id,
+    status: STUDENT_APPROVAL_STATUS.REJECTED,
   });
   const unapprovedApplyRes = await request(app)
     .post('/api/v1/applications')
-    .set('Cookie', cookieFor(unapprovedStu))
+    .set('Cookie', cookieFor(rejectedStu))
     .send({ internshipId: activeInt2._id, resumeUrl: 'https://cdn.ex.com/cv.pdf' });
   assert.equal(unapprovedApplyRes.statusCode, HTTP_STATUS.FORBIDDEN);
 

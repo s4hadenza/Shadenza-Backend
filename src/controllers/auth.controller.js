@@ -59,7 +59,12 @@ export function createAuthController(service = defaultAuthService, { getEnvConfi
       setAuthCookies(res, tokens, env);
       res
         .status(HTTP_STATUS.OK)
-        .json(new ApiResponse(HTTP_STATUS.OK, 'Logged in successfully.', data));
+        .json(
+          new ApiResponse(HTTP_STATUS.OK, 'Logged in successfully.', {
+            ...data,
+            ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
+          })
+        );
     }),
 
     refresh: asyncHandler(async (req, res) => {
@@ -70,7 +75,12 @@ export function createAuthController(service = defaultAuthService, { getEnvConfi
         setAuthCookies(res, tokens, env);
         res
           .status(HTTP_STATUS.OK)
-          .json(new ApiResponse(HTTP_STATUS.OK, 'Tokens refreshed successfully.', data));
+          .json(
+            new ApiResponse(HTTP_STATUS.OK, 'Tokens refreshed successfully.', {
+              ...data,
+              ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
+            })
+          );
       } catch (err) {
         if (
           err instanceof ApiError &&
@@ -130,7 +140,12 @@ export function createAuthController(service = defaultAuthService, { getEnvConfi
       setAuthCookies(res, tokens, env);
       res
         .status(HTTP_STATUS.OK)
-        .json(new ApiResponse(HTTP_STATUS.OK, 'Logged in with Google successfully.', data));
+        .json(
+          new ApiResponse(HTTP_STATUS.OK, 'Logged in with Google successfully.', {
+            ...data,
+            ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
+          })
+        );
     }),
 
     changePassword: asyncHandler(async (req, res) => {
