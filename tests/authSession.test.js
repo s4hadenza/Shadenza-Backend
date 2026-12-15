@@ -436,11 +436,26 @@ test('POST /api/v1/auth/refresh rotates tokens and prevents replay attacks', asy
     .set('Cookie', [`${REFRESH_COOKIE_NAME}=${secondRefreshToken}`]);
   assert.equal(postReplayRes.status, HTTP_STATUS.UNAUTHORIZED);
 
-  // Body refresh token injection is rejected.
-  const bodyTokenRes = await request(app)
+  // Unknown body fields are still rejected cleanly.
+  const unknownFieldRes = await request(app)
     .post('/api/v1/auth/refresh')
-    .send({ refreshToken: secondRefreshToken });
-  assert.equal(bodyTokenRes.status, HTTP_STATUS.BAD_REQUEST);
+    .send({ unexpectedField: 'bad-payload' });
+  assert.equal(unknownFieldRes.status, HTTP_STATUS.BAD_REQUEST);
+
+  // Body refresh token fallback rotates tokens cleanly when cookies are absent (e.g. mobile Safari).
+  const reloginRes = await request(app)
+    .post('/api/v1/auth/login')
+    .send({ email: 'admin@example.com', password: 'StrongPass123!' });
+  assert.equal(reloginRes.status, HTTP_STATUS.OK);
+  assert.ok(reloginRes.body.data.refreshToken);
+
+  const bodyRefreshRes = await request(app)
+    .post('/api/v1/auth/refresh')
+    .send({ refreshToken: reloginRes.body.data.refreshToken });
+  assert.equal(bodyRefreshRes.status, HTTP_STATUS.OK);
+  assert.ok(bodyRefreshRes.body.data.accessToken);
+  assert.ok(bodyRefreshRes.body.data.refreshToken);
+  assert.notEqual(bodyRefreshRes.body.data.refreshToken, reloginRes.body.data.refreshToken);
 
   // Expired refresh token is rejected.
   const expiredRefresh = jwt.sign(

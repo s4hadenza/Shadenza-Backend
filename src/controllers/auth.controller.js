@@ -10,6 +10,23 @@ import {
   setAuthCookies,
 } from '../utils/cookies.js';
 
+function resolveRefreshToken(req) {
+  return (
+    req.cookies?.[REFRESH_COOKIE_NAME] ||
+    (typeof req.body?.refreshToken === 'string' && req.body.refreshToken.trim()
+      ? req.body.refreshToken.trim()
+      : undefined)
+  );
+}
+
+function formatSessionResponse(data, tokens) {
+  return {
+    ...data,
+    ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
+    ...(tokens?.refreshToken ? { refreshToken: tokens.refreshToken } : {}),
+  };
+}
+
 /**
  * Factory for authentication HTTP handlers.
  */
@@ -59,27 +76,19 @@ export function createAuthController(service = defaultAuthService, { getEnvConfi
       setAuthCookies(res, tokens, env);
       res
         .status(HTTP_STATUS.OK)
-        .json(
-          new ApiResponse(HTTP_STATUS.OK, 'Logged in successfully.', {
-            ...data,
-            ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
-          })
-        );
+        .json(new ApiResponse(HTTP_STATUS.OK, 'Logged in successfully.', formatSessionResponse(data, tokens)));
     }),
 
     refresh: asyncHandler(async (req, res) => {
       const env = getEnvConfig();
-      const rawRefreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+      const rawRefreshToken = resolveRefreshToken(req);
       try {
         const { tokens, ...data } = await service.refreshTokens(rawRefreshToken, env);
         setAuthCookies(res, tokens, env);
         res
           .status(HTTP_STATUS.OK)
           .json(
-            new ApiResponse(HTTP_STATUS.OK, 'Tokens refreshed successfully.', {
-              ...data,
-              ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
-            })
+            new ApiResponse(HTTP_STATUS.OK, 'Tokens refreshed successfully.', formatSessionResponse(data, tokens))
           );
       } catch (err) {
         if (
@@ -95,7 +104,7 @@ export function createAuthController(service = defaultAuthService, { getEnvConfi
 
     logout: asyncHandler(async (req, res) => {
       const env = getEnvConfig();
-      const refreshToken = req.cookies?.[REFRESH_COOKIE_NAME];
+      const refreshToken = resolveRefreshToken(req);
       const userId = req.user?._id || req.user?.id || null;
       await service.logout({ refreshToken, userId }, env);
       clearAuthCookies(res, env);
@@ -141,10 +150,11 @@ export function createAuthController(service = defaultAuthService, { getEnvConfi
       res
         .status(HTTP_STATUS.OK)
         .json(
-          new ApiResponse(HTTP_STATUS.OK, 'Logged in with Google successfully.', {
-            ...data,
-            ...(tokens?.accessToken ? { accessToken: tokens.accessToken } : {}),
-          })
+          new ApiResponse(
+            HTTP_STATUS.OK,
+            'Logged in with Google successfully.',
+            formatSessionResponse(data, tokens)
+          )
         );
     }),
 

@@ -156,7 +156,12 @@ export const resetPasswordSchema = z.object({
 });
 
 export const refreshTokenSchema = z.object({
-  body: z.object({}).strict().optional(),
+  body: z
+    .object({
+      refreshToken: z.string().trim().min(10).max(2048).optional(),
+    })
+    .strict()
+    .optional(),
 });
 
 export const changePasswordSchema = z.object({
