@@ -222,7 +222,10 @@ export function createAuthService({
     const email = normalizeEmail(input.email);
     const fullName = String(input.fullName).trim();
     const organizationName = String(input.organizationName).trim();
-    const slug = input.slug ? String(input.slug).trim().toLowerCase() : buildSlugFromName(organizationName);
+    const hasExplicitSlug = Boolean(input.slug && String(input.slug).trim());
+    let slug = hasExplicitSlug
+      ? String(input.slug).trim().toLowerCase()
+      : buildSlugFromName(organizationName);
 
     const existingUser = await UserModel.findOne({ email });
     if (existingUser) {
@@ -231,7 +234,10 @@ export function createAuthService({
 
     const existingSlug = await OrganizationModel.findOne({ slug });
     if (existingSlug) {
-      throw new ApiError(HTTP_STATUS.CONFLICT, 'Organization slug is already taken');
+      if (hasExplicitSlug) {
+        throw new ApiError(HTTP_STATUS.CONFLICT, 'Organization slug is already taken');
+      }
+      slug = `${slug}-${crypto.randomBytes(2).toString('hex')}`;
     }
 
     const passwordHash = await passwordHasher(input.password);

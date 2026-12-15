@@ -256,8 +256,20 @@ test('POST /api/v1/auth/register/organization creates pending organization and p
       email: 'other@acme.example.com',
       password: 'Password123',
       organizationName: 'Acme Labs',
+      slug: 'acme-labs',
     });
   assert.equal(dupSlugRes.status, HTTP_STATUS.CONFLICT);
+
+  const autoSlugRes = await request(app)
+    .post('/api/v1/auth/register/organization')
+    .send({
+      fullName: 'Other User',
+      email: 'other@acme.example.com',
+      password: 'Password123',
+      organizationName: 'Acme Labs',
+    });
+  assert.equal(autoSlugRes.status, HTTP_STATUS.CREATED);
+  assert.match(autoSlugRes.body.data.organization.slug, /^acme-labs-[0-9a-f]{4}$/);
 });
 
 test('POST /api/v1/auth/register/* rejects invalid input and admin role creation', async () => {
