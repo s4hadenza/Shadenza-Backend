@@ -1,6 +1,7 @@
 import { OAuth2Client } from 'google-auth-library';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import { ApiError } from '../utils/ApiError.js';
+import { logger } from '../utils/logger.js';
 import { getEnv } from './env.js';
 
 const VALID_GOOGLE_ISSUERS = new Set(['accounts.google.com', 'https://accounts.google.com']);
@@ -48,7 +49,10 @@ export function createGoogleTokenVerifier({
         audience: clientId,
       });
       payload = ticket.getPayload();
-    } catch {
+    } catch (err) {
+      logger.warn('Google ID token verification failed', {
+        reason: err?.message || 'Unknown verification error',
+      });
       throw new ApiError(HTTP_STATUS.UNAUTHORIZED, 'Invalid or expired Google ID token');
     }
 
