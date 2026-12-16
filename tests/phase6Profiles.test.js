@@ -227,7 +227,15 @@ test('Phase 6 Student Profile APIs: retrieve, auto-create, update, isolation, an
   assert.equal(getRes.body.data.profile.user, studentA._id);
   assert.equal(Object.hasOwn(getRes.body.data.profile, 'resumePublicId'), false);
 
-  // 2. Student can update own profile
+  // 1b. Student cannot save profile without a resume
+  const missingResumeRes = await request(app)
+    .put('/api/v1/student/profile')
+    .set('Cookie', cookieA)
+    .send({ headline: 'Trying to save without resume' });
+  assert.equal(missingResumeRes.statusCode, HTTP_STATUS.BAD_REQUEST);
+  assert.match(missingResumeRes.body.message, /resume is compulsory/i);
+
+  // 2. Student can update own profile when resume is present
   const updateRes = await request(app)
     .put('/api/v1/student/profile')
     .set('Cookie', cookieA)
@@ -251,6 +259,32 @@ test('Phase 6 Student Profile APIs: retrieve, auto-create, update, isolation, an
   assert.equal(updateRes.body.data.profile.headline, 'Full-Stack Intern Candidate');
   assert.deepEqual(updateRes.body.data.profile.interests, ['Backend', 'Cloud']);
   assert.equal(updateRes.body.data.profile.availability, 'Immediate');
+
+  // 2b. Student can edit other fields later once resume is already saved in profile
+  const partialUpdateWithSavedResume = await request(app)
+    .put('/api/v1/student/profile')
+    .set('Cookie', cookieA)
+    .send({ headline: 'Updated Candidate Headline' });
+  assert.equal(partialUpdateWithSavedResume.statusCode, HTTP_STATUS.OK);
+  assert.equal(
+    partialUpdateWithSavedResume.body.data.profile.resumeUrl,
+    'https://cdn.example.com/studenta-resume.pdf'
+  );
+
+  // 2c. Student cannot delete resume (null or empty) and save profile
+  const deleteResumeNullRes = await request(app)
+    .put('/api/v1/student/profile')
+    .set('Cookie', cookieA)
+    .send({ headline: 'Still trying', resumeUrl: null });
+  assert.equal(deleteResumeNullRes.statusCode, HTTP_STATUS.BAD_REQUEST);
+  assert.match(deleteResumeNullRes.body.message, /resume is compulsory/i);
+
+  const deleteResumeEmptyRes = await request(app)
+    .put('/api/v1/student/profile')
+    .set('Cookie', cookieA)
+    .send({ headline: 'Still trying', resumeUrl: '' });
+  assert.equal(deleteResumeEmptyRes.statusCode, HTTP_STATUS.BAD_REQUEST);
+  assert.match(deleteResumeEmptyRes.body.message, /resume is compulsory/i);
 
   // 3. Student cannot access another student's profile (always scoped to authenticated user)
   const afterGetA = await request(app)

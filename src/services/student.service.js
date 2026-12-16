@@ -99,6 +99,29 @@ export function createStudentService({
 
     const profile = await findOrCreateProfile(userId);
 
+    if (
+      Object.hasOwn(input, 'resumeUrl') &&
+      input.resumeUrl !== undefined &&
+      !input.resumeUrl
+    ) {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Resume is compulsory and cannot be deleted from your profile'
+      );
+    }
+
+    const nextResumeUrl =
+      Object.hasOwn(input, 'resumeUrl') && input.resumeUrl !== undefined
+        ? input.resumeUrl
+        : profile.resumeUrl;
+
+    if (!nextResumeUrl) {
+      throw new ApiError(
+        HTTP_STATUS.BAD_REQUEST,
+        'Resume is compulsory. Please upload your resume before saving your profile'
+      );
+    }
+
     for (const field of UPDATABLE_STUDENT_FIELDS) {
       if (Object.hasOwn(input, field) && input[field] !== undefined) {
         profile[field] = input[field];
