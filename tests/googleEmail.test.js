@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseEnv } from '../src/config/env.js';
-import { createGoogleTokenVerifier } from '../src/config/google.js';
+import { createGoogleAccessTokenVerifier, createGoogleTokenVerifier } from '../src/config/google.js';
 import { createMailTransporter, getMailFromAddress } from '../src/config/mailer.js';
 import { HTTP_STATUS } from '../src/constants/httpStatus.js';
 import { createEmailService } from '../src/services/email.service.js';
@@ -358,4 +358,91 @@ test('email.service: delivers OTP email via HTTPS webhook and Brevo API without 
   assert.equal(serializedLogs.includes(otp), false);
   assert.equal(serializedLogs.includes('super-secret-webhook-key'), false);
   assert.equal(serializedLogs.includes('xkeysib-secret-brevo-key'), false);
+});
+
+test('google: accessToken verifier validates audience, expiry, email verification, and userinfo', async () => {
+  const verifyAccess = createGoogleAccessTokenVerifier({
+    getEnvConfig: () => testEnv,
+    fetchImpl: async (url) => {
+      if (url.includes('tokeninfo')) {
+        if (url.includes('bad-aud')) {
+          return new Response(
+            JSON.stringify({
+              aud: 'wrong-client.apps.googleusercontent.com',
+              sub: 'sub-1',
+              email: 'student@example.com',
+              email_verified: 'true',
+              expires_in: '3600',
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('expired')) {
+          return new Response(
+            JSON.stringify({
+              aud: testEnv.GOOGLE_CLIENT_ID,
+              sub: 'sub-1',
+              email: 'student@example.com',
+              email_verified: 'true',
+              expires_in: '0',
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes('unverified')) {
+          return new Response(
+            JSON.stringify({
+              aud: testEnv.GOOGLE_CLIENT_ID,
+              sub: 'sub-1',
+              email: 'student@example.com',
+              email_verified: 'false',
+              expires_in: '3600',
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            aud: testEnv.GOOGLE_CLIENT_ID,
+            sub: 'google-sub-acc-1',
+            email: 'Student.Access@Example.com',
+            email_verified: 'true',
+            expires_in: '3500',
+          }),
+          { status: 200 }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          sub: 'google-sub-acc-1',
+          name: 'Aarav Student',
+          picture: 'https://lh3.googleusercontent.com/a/avatar',
+        }),
+        { status: 200 }
+      );
+    },
+  });
+
+  const claims = await verifyAccess('valid-access-token');
+  assert.deepEqual(claims, {
+    googleId: 'google-sub-acc-1',
+    email: 'student.access@example.com',
+    emailVerified: true,
+    fullName: 'Aarav Student',
+    picture: 'https://lh3.googleusercontent.com/a/avatar',
+  });
+
+  await assert.rejects(() => verifyAccess('bad-aud'), (err) => {
+    assert.equal(err.statusCode, HTTP_STATUS.UNAUTHORIZED);
+    return true;
+  });
+  await assert.rejects(() => verifyAccess('expired'), (err) => {
+    assert.equal(err.statusCode, HTTP_STATUS.UNAUTHORIZED);
+    return true;
+  });
+  await assert.rejects(() => verifyAccess('unverified'), (err) => {
+    assert.equal(err.statusCode, HTTP_STATUS.UNAUTHORIZED);
+    return true;
+  });
 });

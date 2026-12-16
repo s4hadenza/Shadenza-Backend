@@ -99,10 +99,15 @@ export const loginSchema = z.object({
 export const googleAuthSchema = z.object({
   body: z
     .object({
-      idToken: z.string().trim().min(1, 'Google ID token is required'),
+      idToken: z.string().trim().min(1, 'Google ID token cannot be empty').optional(),
+      accessToken: z.string().trim().min(1, 'Google access token cannot be empty').optional(),
       role: z.enum(PUBLIC_SIGNUP_ROLES).optional(),
     })
-    .strict(),
+    .strict()
+    .refine((data) => Boolean(data.idToken || data.accessToken), {
+      message: 'Google ID token or access token is required',
+      path: ['idToken'],
+    }),
 });
 
 export const verifyEmailSchema = z.object({

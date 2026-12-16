@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { getEnv } from '../config/env.js';
-import { verifyGoogleIdToken } from '../config/google.js';
+import { verifyGoogleAccessToken, verifyGoogleIdToken } from '../config/google.js';
 import { HTTP_STATUS } from '../constants/httpStatus.js';
 import { ROLES } from '../constants/roles.js';
 import { Organization, ORGANIZATION_STATUSES } from '../models/Organization.js';
@@ -106,6 +106,7 @@ export function createAuthService({
   PlatformSettingModel = PlatformSetting,
   emailService = defaultEmailService,
   googleTokenVerifier = verifyGoogleIdToken,
+  googleAccessTokenVerifier = verifyGoogleAccessToken,
   passwordHasher = hashPassword,
   passwordVerifier = verifyPassword,
   otpGenerator = generateOtp,
@@ -808,7 +809,9 @@ export function createAuthService({
 
   async function googleLogin(input, envOverride) {
     const env = envOverride || getEnvConfig();
-    const googleClaims = await googleTokenVerifier(input.idToken, env);
+    const googleClaims = input.idToken
+      ? await googleTokenVerifier(input.idToken, env)
+      : await googleAccessTokenVerifier(input.accessToken, env);
     const email = normalizeEmail(googleClaims.email);
     const googleId = String(googleClaims.googleId).trim();
 

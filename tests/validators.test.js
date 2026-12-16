@@ -118,6 +118,9 @@ test('auth.validator: accepts valid student, organization, login, OTP, and passw
   expectValid(googleAuthSchema, {
     body: { idToken: 'google-id-token-123', role: ROLES.STUDENT },
   });
+  expectValid(googleAuthSchema, {
+    body: { accessToken: 'google-access-token-123', role: ROLES.STUDENT },
+  });
   expectValid(verifyEmailSchema, {
     body: { email: 'alice@example.com', otp: '123456' },
   });
@@ -154,6 +157,9 @@ test('auth.validator: rejects admin signup, protected fields, weak passwords, an
   });
   expectInvalid(googleAuthSchema, {
     body: { idToken: 'token', role: ROLES.ADMIN },
+  });
+  expectInvalid(googleAuthSchema, {
+    body: { role: ROLES.STUDENT },
   });
   expectInvalid(registerStudentSchema, {
     body: {
