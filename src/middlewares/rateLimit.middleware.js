@@ -20,10 +20,15 @@ export function createApiRateLimiter({ windowMs = 15 * 60 * 1000, max = 100 } = 
 /**
  * Stricter rate limiter for authentication endpoints.
  */
-export function createAuthRateLimiter({ windowMs = 15 * 60 * 1000, max = 10 } = {}) {
+export function createAuthRateLimiter({
+  windowMs = 15 * 60 * 1000,
+  max = 25,
+  skipSuccessfulRequests = false,
+} = {}) {
   return rateLimit({
     windowMs,
     max,
+    skipSuccessfulRequests,
     standardHeaders: true,
     legacyHeaders: false,
     message: {

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import express from 'express';
 import jwt from 'jsonwebtoken';
+import request from 'supertest';
+import { createAuthRateLimiter } from '../src/middlewares/rateLimit.middleware.js';
 import { parseEnv } from '../src/config/env.js';
 import { HTTP_STATUS } from '../src/constants/httpStatus.js';
 import { ROLES } from '../src/constants/roles.js';
@@ -361,4 +364,31 @@ test('auth.middleware: accepts Authorization Bearer token fallback when cookie i
 
   assert.equal(nextArg, undefined);
   assert.equal(req.user._id, userId);
+});
+
+test('rateLimit.middleware: skipSuccessfulRequests ignores 200s while blocking brute-force 401s with 429', async () => {
+  const app = express();
+  app.use(express.json());
+  app.post(
+    '/auth-check',
+    createAuthRateLimiter({ windowMs: 60000, max: 2, skipSuccessfulRequests: true }),
+    (req, res) => {
+      if (req.body?.ok) {
+        return res.status(HTTP_STATUS.OK).json({ success: true });
+      }
+      return res.status(HTTP_STATUS.UNAUTHORIZED).json({ success: false });
+    }
+  );
+
+  for (let i = 0; i < 4; i += 1) {
+    const okRes = await request(app).post('/auth-check').send({ ok: true });
+    assert.equal(okRes.statusCode, HTTP_STATUS.OK);
+  }
+
+  const fail1 = await request(app).post('/auth-check').send({ ok: false });
+  assert.equal(fail1.statusCode, HTTP_STATUS.UNAUTHORIZED);
+  const fail2 = await request(app).post('/auth-check').send({ ok: false });
+  assert.equal(fail2.statusCode, HTTP_STATUS.UNAUTHORIZED);
+  const blocked = await request(app).post('/auth-check').send({ ok: false });
+  assert.equal(blocked.statusCode, 429);
 });

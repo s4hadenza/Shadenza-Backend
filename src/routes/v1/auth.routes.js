@@ -23,66 +23,86 @@ import {
 export function createAuthRouter(controller = authController, options = {}) {
   const router = Router();
   const authenticate = options.authenticate || defaultAuthenticate;
-  const authRateLimiter =
+  const windowMs = Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000;
+  const baseAuthMax = Math.max(Number(process.env.AUTH_RATE_LIMIT_MAX_REQUESTS) || 25, 25);
+
+  const loginFailureLimiter =
     options.rateLimiter ||
     createAuthRateLimiter({
-      max: Number(process.env.AUTH_RATE_LIMIT_MAX_REQUESTS) || 10,
+      windowMs,
+      max: baseAuthMax,
+      skipSuccessfulRequests: true,
+    });
+
+  const signupAndOtpLimiter =
+    options.rateLimiter ||
+    createAuthRateLimiter({
+      windowMs,
+      max: baseAuthMax,
+    });
+
+  const refreshLimiter =
+    options.rateLimiter ||
+    createAuthRateLimiter({
+      windowMs,
+      max: Math.max(baseAuthMax * 4, 100),
+      skipSuccessfulRequests: true,
     });
 
   router.post(
     '/register/student',
-    authRateLimiter,
+    signupAndOtpLimiter,
     validate(registerStudentSchema),
     controller.registerStudent
   );
 
   router.post(
     '/register/organization',
-    authRateLimiter,
+    signupAndOtpLimiter,
     validate(registerOrganizationSchema),
     controller.registerOrganization
   );
 
   router.post(
     '/verify-email',
-    authRateLimiter,
+    loginFailureLimiter,
     validate(verifyEmailSchema),
     controller.verifyEmail
   );
 
   router.post(
     '/resend-otp',
-    authRateLimiter,
+    signupAndOtpLimiter,
     validate(resendOtpSchema),
     controller.resendOtp
   );
 
-  router.post('/login', authRateLimiter, validate(loginSchema), controller.login);
+  router.post('/login', loginFailureLimiter, validate(loginSchema), controller.login);
 
-  router.post('/google', authRateLimiter, validate(googleAuthSchema), controller.googleLogin);
+  router.post('/google', loginFailureLimiter, validate(googleAuthSchema), controller.googleLogin);
 
   router.post(
     '/forgot-password',
-    authRateLimiter,
+    signupAndOtpLimiter,
     validate(forgotPasswordSchema),
     controller.forgotPassword
   );
 
   router.post(
     '/verify-reset-otp',
-    authRateLimiter,
+    loginFailureLimiter,
     validate(verifyResetOtpSchema),
     controller.verifyResetOtp
   );
 
   router.post(
     '/reset-password',
-    authRateLimiter,
+    loginFailureLimiter,
     validate(resetPasswordSchema),
     controller.resetPassword
   );
 
-  router.post('/refresh', authRateLimiter, validate(refreshTokenSchema), controller.refresh);
+  router.post('/refresh', refreshLimiter, validate(refreshTokenSchema), controller.refresh);
 
   router.post('/logout', controller.logout);
 
@@ -91,7 +111,7 @@ export function createAuthRouter(controller = authController, options = {}) {
   router.post(
     '/change-password',
     authenticate,
-    authRateLimiter,
+    loginFailureLimiter,
     validate(changePasswordSchema),
     controller.changePassword
   );
